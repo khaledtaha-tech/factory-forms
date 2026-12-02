@@ -1283,6 +1283,13 @@
     // Weight in the master Excel is always Kg/m. The form derives the
     // piece weight from the current operating length, starting at 6.00 m.
     function applyLengthAndWeight(lengthMeters, weightPerMeterKg, preserveTypedLength = false) {
+      const currentLine = document.getElementById('lineSelect')?.value || '';
+      if (isPelletizerMachine(currentLine)) {
+        setNoPipeMetrics('N/A — Granules');
+        updateLinearRates();
+        return 0;
+      }
+      clearNoPipeMetrics();
       const length = Number.isFinite(Number(lengthMeters)) && Number(lengthMeters) > 0 ? Number(lengthMeters) : 6;
       const weightPerMeter = parseFloat(weightPerMeterKg);
       const actualWeight = Number.isFinite(weightPerMeter) && weightPerMeter > 0 ? weightPerMeter * length : 0;
@@ -1317,15 +1324,22 @@
 
     function updateLinearRates() {
       const rate = parseFloat(document.getElementById('hourlyRate')?.value) || 0;
+      const line = document.getElementById('lineSelect')?.value || '';
+      const speed = document.getElementById('stdSpeed');
+      const meta = document.getElementById('linearRateMeta');
+      const output = document.getElementById('nomCapacity');
+      if (isPelletizerMachine(line)) {
+        if (speed) speed.value = 'N/A — Granules';
+        if (meta) meta.textContent = 'N/A — granules';
+        if (output) output.value = rate > 0 ? `${rate.toFixed(1)} Kg/h` : '— Kg/h';
+        return;
+      }
       const length = getPipeLengthMeters();
       const metresPerMinute = (rate * length) / 60;
       const actualWeight = parseFloat(document.getElementById('nomWeight')?.value) || 0;
       const kilogramsPerHour = rate * actualWeight;
-      const speed = document.getElementById('stdSpeed');
       if (speed) speed.value = metresPerMinute > 0 ? `${metresPerMinute.toFixed(2)} M/Min` : '';
-      const meta = document.getElementById('linearRateMeta');
       if (meta) meta.textContent = metresPerMinute > 0 ? `${metresPerMinute.toFixed(2)} m/min` : '— m/min';
-      const output = document.getElementById('nomCapacity');
       if (output) output.value = kilogramsPerHour > 0 ? `${kilogramsPerHour.toFixed(1)} Kg/h` : '— Kg/h';
     }
 
@@ -1338,21 +1352,28 @@
     // pieces/hour; Kg/h and linear speed stay constant.
     function syncRateForSelectedLength() {
       const baseRate = getBaseHourlyRateAtSixM();
+      const line = document.getElementById('lineSelect')?.value || '';
+      if (isPelletizerMachine(line)) {
+        syncHourlyRate(baseRate);
+        return;
+      }
       const length = getPipeLengthMeters();
       const operatingRate = baseRate > 0 && length > 0 ? (baseRate * 6) / length : 0;
       syncHourlyRate(operatingRate);
     }
 
     function hasApprovedWeight(data) {
+      if (isPelletizerMachine(data?.line, data) || isStopReasonSelection(data?.itemCode)) return true;
       return (parseFloat(data?.baseWeightAtSixM) || 0) > 0 && (parseFloat(data?.nominalWeight || data?.weight) || 0) > 0;
     }
 
     function requireCurrentApprovedWeight() {
+      const line = document.getElementById('lineSelect')?.value || 'selected machine';
+      const item = document.getElementById('itemCodeSelect')?.value || 'selected item';
+      if (isPelletizerMachine(line) || isStopReasonSelection(item)) return true;
       const baseWeight = parseFloat(document.getElementById('baseWeightAtSixM')?.value) || 0;
       const actualWeight = parseFloat(document.getElementById('nomWeight')?.value) || 0;
       if (baseWeight > 0 && actualWeight > 0) return true;
-      const line = document.getElementById('lineSelect')?.value || 'selected machine';
-      const item = document.getElementById('itemCodeSelect')?.value || 'selected item';
       showToast(`⚠️ Weight per metre (Kg/m) is missing for ${item} on ${line}. Add it in Sizes output, re-import Excel, then print.`);
       return false;
     }
@@ -1811,6 +1832,56 @@
     // ==============================================================================
     // 3. REFACTORED DROPDOWN POPULATION ENGINE (Strict Line Isolation)
     // ==============================================================================
+    const STOP_REASON_PREFIX = '__STOP_REASON__:';
+    const STOP_REASONS = [
+      'No Active Order',
+      'No Raw Material',
+      'Maintenance',
+      'Power / Utility Issue',
+      'Quality Hold',
+      'Other'
+    ];
+
+    function isStopReasonSelection(value) {
+      return String(value || '').startsWith(STOP_REASON_PREFIX);
+    }
+
+    function getStopReason(value) {
+      return isStopReasonSelection(value) ? String(value).slice(STOP_REASON_PREFIX.length) : '';
+    }
+
+    function isPelletizerMachine(line, item) {
+      const machineLine = String(line || '');
+      const itemName = String(item?.itemName || item?.spec || '');
+      return /(?:^|\b)L[-\s]?0?8\b/i.test(machineLine) || /pelleti[sz]|granul/i.test(itemName);
+    }
+
+    function setNoPipeMetrics(label) {
+      const lengthEl = document.getElementById('pipeLength');
+      const baseEl = document.getElementById('baseWeightAtSixM');
+      const visibleEl = document.getElementById('prodLengthWeight');
+      const nomWt = document.getElementById('nomWeight');
+      const nomWtAlias = document.getElementById('nominalWeight');
+      if (lengthEl) { lengthEl.value = ''; lengthEl.disabled = true; }
+      if (baseEl) { baseEl.value = ''; baseEl.disabled = true; }
+      if (visibleEl) { visibleEl.value = label; visibleEl.disabled = true; }
+      if (nomWt) { nomWt.value = ''; nomWt.disabled = true; }
+      if (nomWtAlias) { nomWtAlias.value = ''; nomWtAlias.disabled = true; }
+    }
+
+    function clearNoPipeMetrics() {
+      ['pipeLength', 'baseWeightAtSixM', 'prodLengthWeight', 'nomWeight', 'nominalWeight'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = false;
+      });
+    }
+
+    function applyStopReasonToHourlyRows(reason) {
+      document.querySelectorAll('#tableBody tr.hourly-row .cause-input').forEach(input => {
+        input.value = reason;
+      });
+    }
+
     function populateDropdowns(preserveItemCode, preserveLine) {
       const itemSelect = document.getElementById('itemCodeSelect');
       const lineSelect = document.getElementById('lineSelect');
@@ -1824,10 +1895,9 @@
       // 2. Populate Item Code dropdown filtered strictly by activeLine
       if (itemSelect) {
         const availableCodes = getItemCodesForLine(activeLine);
-        const hasPreserved = preserveItemCode && availableCodes.includes(String(preserveItemCode).trim());
-        const currentItem = hasPreserved
-          ? String(preserveItemCode).trim()
-          : (availableCodes[0] || '307');
+        const preservedValue = String(preserveItemCode || '').trim();
+        const hasPreserved = availableCodes.includes(preservedValue) || isStopReasonSelection(preservedValue);
+        const currentItem = hasPreserved ? preservedValue : (availableCodes[0] || '307');
 
         itemSelect.innerHTML = '';
         availableCodes.forEach(code => {
@@ -1837,6 +1907,17 @@
           if (code === currentItem) opt.selected = true;
           itemSelect.appendChild(opt);
         });
+
+        const stopGroup = document.createElement('optgroup');
+        stopGroup.label = 'Machine stopped — select reason';
+        STOP_REASONS.forEach(reason => {
+          const opt = document.createElement('option');
+          opt.value = STOP_REASON_PREFIX + reason;
+          opt.textContent = 'Stop — ' + reason;
+          if (opt.value === currentItem) opt.selected = true;
+          stopGroup.appendChild(opt);
+        });
+        itemSelect.appendChild(stopGroup);
 
         // If the preserved code did not belong to this machine, trigger spec update for the new default code
         if (preserveItemCode && !hasPreserved && availableCodes.length > 0) {
@@ -2051,6 +2132,26 @@
 
       const itemCode = itemCodeEl.value.trim();
       const currentLine = lineSelectEl.value.trim();
+      const stopReason = getStopReason(itemCode);
+
+      if (stopReason) {
+        const stoppedSpec = 'MACHINE STOPPED — ' + stopReason;
+        const prodSpec = document.getElementById('prodSpec');
+        const prodSpecAlias = document.getElementById('productSpec');
+        if (prodSpec) prodSpec.value = stoppedSpec;
+        if (prodSpecAlias) prodSpecAlias.value = stoppedSpec;
+        const baseRateEl = document.getElementById('baseHourlyRateAtSixM');
+        if (baseRateEl) baseRateEl.value = 0;
+        applyLengthAndWeight(6, 0);
+        setNoPipeMetrics('N/A — Machine stopped');
+        syncHourlyRate(0);
+        applyStopReasonToHourlyRows(stopReason);
+        recalcShiftSummaries();
+        saveToStorage();
+        setMachineReadinessState('draft');
+        showToast('Stop reason applied to every hourly row: ' + stopReason);
+        return;
+      }
 
       // Find exact match for the active machine line first
       const exactMatch = catalog.find(e =>
@@ -2083,7 +2184,9 @@
 
         // 5. Ambient state transitions to Draft / In Setup
         setMachineReadinessState('draft');
-        if (!(getWeightPerMeterKg(primary) > 0)) {
+        if (isPelletizerMachine(currentLine, primary)) {
+          showToast(`Pelletizer mode: ${itemCode} on ${currentLine}. No pipe length or metre weight is required.`);
+        } else if (!(getWeightPerMeterKg(primary) > 0)) {
           showToast(`⚠️ Weight per metre (Kg/m) is missing for ${itemCode} on ${currentLine}. This sheet cannot be committed or printed.`);
         } else {
           showToast(`Target Rate: ${targetRate} Pcs/Hr (${itemCode} on ${currentLine})`);
@@ -2872,7 +2975,14 @@
       const lineNoAlias = document.getElementById('lineNo');
       if (lineNoAlias) lineNoAlias.value = line;
 
-      if (data.spec) {
+      const stopReason = getStopReason(itemCode);
+      if (stopReason) {
+        const stoppedSpec = 'MACHINE STOPPED — ' + stopReason;
+        const prodSpec = document.getElementById('prodSpec');
+        if (prodSpec) prodSpec.value = stoppedSpec;
+        const prodSpecAlias = document.getElementById('productSpec');
+        if (prodSpecAlias) prodSpecAlias.value = stoppedSpec;
+      } else if (data.spec) {
         const prodSpec = document.getElementById('prodSpec');
         if (prodSpec) prodSpec.value = data.spec;
         const prodSpecAlias = document.getElementById('productSpec');
@@ -2886,11 +2996,12 @@
       // has no valid weight, so an old draft can never restore an old weight.
       const catalogWeightPerMeter = getWeightPerMeterKg(catalogEntry);
       const savedWeightPerMeter = parseFloat(data.weightPerMeterKg) || (parseFloat(data.baseWeightAtSixM) || 0) / 6;
-      const weightPerMeter = catalogWeightPerMeter || savedWeightPerMeter;
+      const weightPerMeter = stopReason ? 0 : (catalogWeightPerMeter || savedWeightPerMeter);
       const legacyLength = String(data.lengthWeight || '').match(/(\d+(?:\.\d+)?)\s*M/i);
       const savedLength = parseFloat(data.pipeLength) || (legacyLength ? parseFloat(legacyLength[1]) : 0) || 6;
       applyLengthAndWeight(savedLength, weightPerMeter);
-      if (data.speed) document.getElementById('stdSpeed').value = data.speed;
+      if (stopReason) setNoPipeMetrics('N/A — Machine stopped');
+      if (data.speed && !stopReason && !isPelletizerMachine(line, catalogEntry)) document.getElementById('stdSpeed').value = data.speed;
       if (data.capacity) document.getElementById('nomCapacity').value = data.capacity;
       if (data.s1_remarks !== undefined) document.getElementById('s1_remarks').value = data.s1_remarks;
       if (data.s2_remarks !== undefined) document.getElementById('s2_remarks').value = data.s2_remarks;
@@ -2903,10 +3014,12 @@
       // The active catalog (Excel/imported data) is authoritative for the
       // exact machine line + item code. Saved sheets remain a fallback only
       // when that exact catalog entry is unavailable.
-      const baseRate = parseFloat(catalogEntry?.hourlyRate)
+      const baseRate = stopReason ? 0 : (
+        parseFloat(catalogEntry?.hourlyRate)
         || parseFloat(data.baseHourlyRateAtSixM)
         || ((parseFloat(data.rate) || 0) * savedLength / 6)
-        || 47;
+        || 47
+      );
       if (baseRateEl) baseRateEl.value = baseRate;
       syncRateForSelectedLength();
 
@@ -2918,6 +3031,7 @@
         row.querySelector('.downtime-input').value = rowData ? (rowData.downtime || '') : '';
         row.querySelector('.reject-input').value = rowData ? (rowData.reject || '') : '';
       });
+      if (stopReason) applyStopReasonToHourlyRows(stopReason);
 
       recalcShiftSummaries();
       updateActiveTabUI(line);
