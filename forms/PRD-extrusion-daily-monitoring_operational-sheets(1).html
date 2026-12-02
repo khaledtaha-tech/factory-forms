@@ -3657,7 +3657,12 @@
         return;
       }
 
-      const missingWeights = printJobs.filter(job => !hasApprovedWeight(job.data));
+      // A batch job carries its machine line separately; use it here so
+      // pelletizer sheets never inherit a pipe-weight validation error from
+      // an older saved record that did not store the line field.
+      const missingWeights = printJobs.filter(job =>
+        !isPelletizerMachine(job.line, job.data) && !hasApprovedWeight(job.data)
+      );
       if (missingWeights.length > 0) {
         const affected = missingWeights.map(job => `${job.line} (${job.data?.itemCode || 'item'})`).join(', ');
         showToast(`⚠️ Cannot print: Weight per metre (Kg/m) is missing for ${affected}. Complete it in Sizes output and re-import Excel.`);
