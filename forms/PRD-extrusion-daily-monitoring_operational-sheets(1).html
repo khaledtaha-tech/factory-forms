@@ -2616,10 +2616,21 @@
 
             // This is the approved weight per metre. Do not infer it from
             // OD/thickness or use any theoretical formula.
-            const weightStr = findRowValue(row, [
+            const weightPerMeterStr = findRowValue(row, [
               'Weight_Per_Meter_Kg', 'Weight Per Meter Kg', 'Weight per metre Kg', 'Weight Kg/m', 'Weight kg/m'
             ]);
-            const weightPerMeterKg = parseFloat(String(weightStr).replace(',', '.')) || 0;
+            const weightPerMeterFromExcel = parseFloat(String(weightPerMeterStr).replace(',', '.')) || 0;
+
+            // Table15 files may provide the 6 m pipe weight instead of Kg/m.
+            // In that case convert it once here; the report still stores Kg/m internally.
+            const weightPerPieceStr = findRowValue(row, [
+              'Unit Weight (kg)', 'Unit Weight Kg', 'Pipe Weight (kg)', 'Pipe Weight Kg',
+              'Weight Per Pipe Kg', 'Weight per piece Kg', 'Weight Kg/Pc', 'Weight Kg per Pc'
+            ]);
+            const weightPerPieceAtSixM = parseFloat(String(weightPerPieceStr).replace(',', '.')) || 0;
+            const weightPerMeterKg = weightPerMeterFromExcel > 0
+              ? weightPerMeterFromExcel
+              : (weightPerPieceAtSixM > 0 ? weightPerPieceAtSixM / 6 : 0);
 
             // The current master uses Pipes per Hour (6m Length) as the
             // baseline rate. Older workbooks remain supported as a fallback.
@@ -2870,7 +2881,12 @@
       const catalogEntry = getCatalog().find(entry =>
         String(entry.itemCode).trim() === String(itemCode).trim() && isSameMachineLine(entry.machineLine, line)
       );
-      const weightPerMeter = parseFloat(data.weightPerMeterKg) || (parseFloat(data.baseWeightAtSixM) || 0) / 6 || getWeightPerMeterKg(catalogEntry);
+      // The freshly imported Excel catalog is authoritative for this exact
+      // line + item. A saved daily sheet is only a fallback when the catalog
+      // has no valid weight, so an old draft can never restore an old weight.
+      const catalogWeightPerMeter = getWeightPerMeterKg(catalogEntry);
+      const savedWeightPerMeter = parseFloat(data.weightPerMeterKg) || (parseFloat(data.baseWeightAtSixM) || 0) / 6;
+      const weightPerMeter = catalogWeightPerMeter || savedWeightPerMeter;
       const legacyLength = String(data.lengthWeight || '').match(/(\d+(?:\.\d+)?)\s*M/i);
       const savedLength = parseFloat(data.pipeLength) || (legacyLength ? parseFloat(legacyLength[1]) : 0) || 6;
       applyLengthAndWeight(savedLength, weightPerMeter);
