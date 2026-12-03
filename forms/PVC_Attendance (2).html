@@ -69,7 +69,7 @@ $('importPlanning').onclick=()=>$('planningFile').click();$('planningFile').onch
 #waApp{margin-top:15px}.wa-app{border-top:4px solid #197e56}.wa-head{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.wa-head h2{margin:0 0 4px}.wa-notice{border-radius:8px;padding:9px 12px;background:#eef6fc;color:#31516d;font-size:13px;max-width:540px}.wa-notice.ok{background:#eaf8f1;color:#16724d}.wa-notice.error{background:#fff0f0;color:#a22b2b}.wa-nav{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0;border-bottom:1px solid #d8e1e9;padding-bottom:10px}.wa-nav button{background:#e8f0f8;color:#1c4e7c}.wa-nav button.active{background:#173b61;color:#fff}.wa-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0}.wa-toolbar h3{margin:0}.wa-filters,.wa-rules{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:10px 0}.wa-filters label,.wa-rules label{min-width:130px}.wa-callout{margin-top:12px;padding:10px 12px;border-left:4px solid #2e69a4;background:#f3f7fb;color:#36536f;font-size:13px}.wa-shift{font-weight:bold;padding:3px 7px;border-radius:99px;background:#f2f2f2}.wa-shift.AM{color:#b43131;background:#fff0f0}.wa-shift.PM{color:#255aa8;background:#edf4ff}.wa-cell{font-size:11px;text-align:center;min-width:28px}.wa-cell.Present{font-weight:bold}.wa-cell.Absent{color:#b43131;background:#fff0f0}.wa-friday{font-size:13px;font-weight:bold;padding:9px 11px;border-radius:7px}.wa-friday.ok{background:#eaf8f1;color:#16724d}.wa-friday.bad{background:#fff0f0;color:#a22b2b}.wa-import-label{display:inline-flex!important;align-items:center;padding:8px 13px;min-height:37px;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer}.wa-modal{position:fixed;z-index:9999;inset:0;background:#10263a99;display:grid;place-items:center;padding:18px}.wa-import-preview{background:#fff;color:#172b43;max-width:670px;width:100%;max-height:80vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 60px #0005}.wa-import-preview h3{font-size:20px}.wa-import-preview summary{cursor:pointer;font-weight:bold}.wa-import-preview ul{font-size:13px;max-height:180px;overflow:auto}.wa-import-preview>label{display:block;margin:16px 0;line-height:1.6}.wa-modal-actions{display:flex;gap:10px;justify-content:flex-end}.wa-ok{color:#16724d}.wa-app details{margin-top:14px}.wa-app input[type=checkbox]{min-height:auto}.wa-app .danger{font-size:12px;min-height:30px}.wa-app td input,.wa-app td select{width:100%;min-width:110px}@media(max-width:700px){.wa-head{display:block}.wa-notice{margin-top:10px}.wa-nav{overflow:auto;flex-wrap:nowrap}.wa-nav button{white-space:nowrap}.wa-app table{font-size:12px}.wa-app th,.wa-app td{padding:6px}}
 
 </style><script>
-(function(){
+try{(function(){
   'use strict';
   const STORE='pvc_workforce_register_v1';
   const STATUS=['Present','Absent','Leave','Sick Leave','Vacation','Not Scheduled'];
@@ -128,7 +128,14 @@ $('importPlanning').onclick=()=>$('planningFile').click();$('planningFile').onch
   document.querySelector('.top')?.insertAdjacentHTML('afterend',template());
   qa('[data-wa-tab]').forEach(b=>b.onclick=()=>render(b.dataset.waTab));
   render('dash');
-}})();
+}})();}catch(error){
+  const probe=document.createElement('div');
+  probe.id='waBootError';
+  probe.style.cssText='margin:14px;padding:12px;background:#fff0f0;border:1px solid #e7aaaa;color:#a22b2b;font-family:Arial';
+  probe.textContent='Workforce module startup error: '+(error&&error.message||error);
+  document.querySelector('.top')?.insertAdjacentElement('afterend',probe);
+  console.error(error);
+}
 
 (function(){
   function addClearButton(){
