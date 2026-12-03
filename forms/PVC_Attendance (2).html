@@ -133,7 +133,7 @@ try{(function(){
   probe.id='waBootError';
   probe.style.cssText='margin:14px;padding:12px;background:#fff0f0;border:1px solid #e7aaaa;color:#a22b2b;font-family:Arial';
   probe.textContent='Workforce module startup error: '+(error&&error.message||error);
-  document.querySelector('.top')?.insertAdjacentElement('afterend',probe);
+  document.body.append(probe);
   console.error(error);
 }
 
