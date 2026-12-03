@@ -130,6 +130,7 @@ try{(function(){
   qa('[data-wa-tab]').forEach(b=>b.onclick=()=>render(b.dataset.waTab));
   render('dash');
 }})();}catch(error){
+  document.documentElement.setAttribute('data-workforce-error',String(error&&error.message||error));
   const probe=document.createElement('div');
   probe.id='waBootError';
   probe.style.cssText='margin:14px;padding:12px;background:#fff0f0;border:1px solid #e7aaaa;color:#a22b2b;font-family:Arial';
