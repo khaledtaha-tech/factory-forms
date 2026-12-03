@@ -71,6 +71,7 @@ $('importPlanning').onclick=()=>$('planningFile').click();$('planningFile').onch
 
 document.documentElement.setAttribute('data-workforce-probe','yes');
 try{(function(){
+  document.documentElement.setAttribute('data-workforce-iife','yes');
   'use strict';
   const STORE='pvc_workforce_register_v1';
   const STATUS=['Present','Absent','Leave','Sick Leave','Vacation','Not Scheduled'];
