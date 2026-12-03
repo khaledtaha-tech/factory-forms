@@ -69,9 +69,7 @@ async function importPlanning(file){try{msg('Reading '+file.name+'…');let byte
 function clearAllData(){if(!confirm('Clear all imported workers and saved shift allocations from this browser?'))return;localStorage.removeItem(KEY);state={workers:[],machines:[],allocations:{},source:'No saved data. Import a Planning workbook to begin.'};$('date').value=today();save();render();msg('Saved data cleared.','ok')}
 $('importPlanning').onclick=()=>$('planningFile').click();$('planningFile').onchange=e=>{if(e.target.files[0])importPlanning(e.target.files[0]);e.target.value=''};$('distribute').onclick=()=>distributeWorkers();$('redistribute').onclick=()=>distributeWorkers();$('clearData').onclick=clearAllData;$('printShift').onclick=()=>{if(buildPrint())window.print()};$('date').onchange=render;document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{shift=b.dataset.shift;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));render()});window.addEventListener('beforeprint',buildPrint);renderColumns();render();
 
-document.documentElement.setAttribute('data-workforce-probe','yes');
 try{(function(){
-  document.documentElement.setAttribute('data-workforce-iife','yes');
   'use strict';
   const STORE='pvc_workforce_register_v1';
   const STATUS=['Present','Absent','Leave','Sick Leave','Vacation','Not Scheduled'];
@@ -90,7 +88,6 @@ try{(function(){
   let data; try{data=JSON.parse(localStorage.getItem(STORE))}catch(_){ }
   if(!data||typeof data!=='object')data={version:1,master:{},attendance:{},dailyAllocations:{},overtime:{},other:{},audit:[],settings:{managerIqama:'2352973990'},imports:[]};
   for(const k of ['master','attendance','dailyAllocations','overtime','other','audit','settings','imports'])if(!data[k])data[k]=k==='audit'||k==='imports'?[]:{};
-  document.documentElement.setAttribute('data-workforce-data','yes');
   const persist=()=>localStorage.setItem(STORE,JSON.stringify(data));
   const audit=(action,detail)=>{data.audit.unshift({at:now(),action,detail});data.audit=data.audit.slice(0,500);persist()};
   const worker=id=>data.master[id];
@@ -129,12 +126,10 @@ try{(function(){
     if(tab==='other'){q('#waOtherForm').onsubmit=ev=>{ev.preventDefault();let f=new FormData(ev.target),id=String(f.get('iqama')).replace(/\D/g,'');if(!/^\d{10}$/.test(id))return show('Iqama must contain exactly 10 digits.','error');data.other[id]={iqama:id,name:String(f.get('name')).trim(),factory:String(f.get('factory')).trim(),updatedAt:now()};audit('Other factory worker saved',id);persist();render('other')};qa('.waRemoveOther').forEach(b=>b.onclick=()=>{delete data.other[b.dataset.id];audit('Other factory worker removed',b.dataset.id);persist();render('other')})}
     if(tab==='rules'){q('#waSaveRules').onclick=()=>{let id=q('#waManager').value.replace(/\D/g,'');if(!/^\d{10}$/.test(id))return show('Manager Iqama must contain exactly 10 digits.','error');data.settings.managerIqama=id;audit('System rule changed','Manager Iqama');persist();show('System rules saved.','ok')};q('#waBackup').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='PVC-workforce-backup-'+date()+'.json';a.click();URL.revokeObjectURL(a.href)};q('#waRestore').onchange=async ev=>{try{let b=JSON.parse(await ev.target.files[0].text());if(!b.master||!b.attendance)throw Error('Invalid backup file.');if(!confirm('Replace this browser workforce data with the selected backup?'))return;data=b;persist();show('Backup restored.','ok');render('dash')}catch(err){show(err.message,'error')}}}
   }
-  document.documentElement.setAttribute('data-workforce-before-dom','yes');
   document.querySelector('.top')?.insertAdjacentHTML('afterend',template());
   qa('[data-wa-tab]').forEach(b=>b.onclick=()=>render(b.dataset.waTab));
   render('dash');
 })();}catch(error){
-  document.documentElement.setAttribute('data-workforce-error',String(error&&error.message||error));
   const probe=document.createElement('div');
   probe.id='waBootError';
   probe.style.cssText='margin:14px;padding:12px;background:#fff0f0;border:1px solid #e7aaaa;color:#a22b2b;font-family:Arial';
