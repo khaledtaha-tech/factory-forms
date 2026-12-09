@@ -1876,10 +1876,36 @@
       });
     }
 
+    document.addEventListener('input', function (event) {
+      if (event.target.matches('#tableBody tr.hourly-row .cause-input')) {
+        delete event.target.dataset.autoStopReason;
+      }
+    });
+
     function applyStopReasonToHourlyRows(reason) {
       document.querySelectorAll('#tableBody tr.hourly-row .cause-input').forEach(input => {
-        input.value = reason;
+        if (!input.value.trim() || (input.dataset.autoStopReason && input.value === input.dataset.autoStopReason)) {
+          input.value = reason;
+          input.dataset.autoStopReason = reason;
+        }
       });
+    }
+
+    function clearAutomaticStopReasons() {
+      document.querySelectorAll('#tableBody tr.hourly-row .cause-input').forEach(input => {
+        if (input.dataset.autoStopReason && input.value === input.dataset.autoStopReason) input.value = '';
+        delete input.dataset.autoStopReason;
+      });
+    }
+
+    // Older versions did not mark generated stop reasons. Recognize only the
+    // unmistakable all-hours placeholder with no recorded production or downtime.
+    function isLegacyStopPlaceholder(rows, itemCode) {
+      if (isStopReasonSelection(itemCode) || !Array.isArray(rows) || rows.length !== 24) return false;
+      const reason = String(rows[0]?.cause || '').trim();
+      return STOP_REASONS.includes(reason) && rows.every(row =>
+        row && !row.autoStopReason && String(row.cause || '').trim() === reason &&
+        !Number(row.good || 0) && !Number(row.downtime || 0) && !Number(row.reject || 0));
     }
 
     function populateDropdowns(preserveItemCode, preserveLine) {
@@ -2152,6 +2178,10 @@
         showToast('Stop reason applied to every hourly row: ' + stopReason);
         return;
       }
+
+      // A product selection ends the automatically filled stopped state.
+      // User-entered causes are retained.
+      clearAutomaticStopReasons();
 
       // Find exact match for the active machine line first
       const exactMatch = catalog.find(e =>
@@ -2942,6 +2972,7 @@
         data.rows.push({
           good: row.querySelector('.good-input').value,
           cause: row.querySelector('.cause-input').value,
+          autoStopReason: row.querySelector('.cause-input').dataset.autoStopReason || '',
           downtime: row.querySelector('.downtime-input').value,
           reject: row.querySelector('.reject-input').value
         });
@@ -3024,10 +3055,16 @@
       syncRateForSelectedLength();
 
       const rows = document.querySelectorAll('#tableBody tr.hourly-row');
+      const legacyStopPlaceholder = isLegacyStopPlaceholder(data.rows, itemCode);
       rows.forEach((row, i) => {
         const rowData = (data.rows && data.rows[i]) ? data.rows[i] : null;
         row.querySelector('.good-input').value = rowData ? (rowData.good || '') : '';
-        row.querySelector('.cause-input').value = rowData ? (rowData.cause || '') : '';
+        const causeInput = row.querySelector('.cause-input');
+        const oldCause = rowData ? (rowData.cause || '') : '';
+        const generatedCause = rowData && rowData.autoStopReason && rowData.autoStopReason === oldCause;
+        causeInput.value = !stopReason && (generatedCause || legacyStopPlaceholder) ? '' : oldCause;
+        if (stopReason && generatedCause) causeInput.dataset.autoStopReason = rowData.autoStopReason;
+        else delete causeInput.dataset.autoStopReason;
         row.querySelector('.downtime-input').value = rowData ? (rowData.downtime || '') : '';
         row.querySelector('.reject-input').value = rowData ? (rowData.reject || '') : '';
       });
@@ -3403,6 +3440,7 @@
         hourlyData.push({
           good: row.querySelector('.good-input') ? row.querySelector('.good-input').value : '',
           cause: row.querySelector('.cause-input') ? row.querySelector('.cause-input').value : '',
+          autoStopReason: row.querySelector('.cause-input')?.dataset.autoStopReason || '',
           downtime: row.querySelector('.downtime-input') ? row.querySelector('.downtime-input').value : '',
           reject: row.querySelector('.reject-input') ? row.querySelector('.reject-input').value : ''
         });
@@ -3742,6 +3780,7 @@
 
         const cloneRows = clone.querySelectorAll('tr.hourly-row');
         const rowsData = data.hourlyData || data.rows || [];
+        const legacyStopPlaceholder = isLegacyStopPlaceholder(rowsData, data.itemCode);
 
         let totalGood = 0;
         let totalDowntime = 0;
@@ -3756,7 +3795,9 @@
           if (stdCell) stdCell.textContent = formatNumber(cumTarget);
 
           const goodVal = rowData ? (rowData.good || '') : '';
-          const causeVal = rowData ? (rowData.cause || '') : '';
+          const causeVal = rowData && (isStopReasonSelection(data.itemCode) ||
+            !(legacyStopPlaceholder || (rowData.autoStopReason && rowData.autoStopReason === rowData.cause)))
+            ? (rowData.cause || '') : '';
           const savedDownVal = rowData ? (rowData.downtime || '') : '';
           const savedRejVal = rowData ? (rowData.reject || '') : '';
           const downVal = parseNum(savedDownVal) === 0 ? '' : savedDownVal;
