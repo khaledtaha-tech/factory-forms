@@ -721,6 +721,8 @@
           <span id="printText">طباعة / PDF (صفحة واحدة)</span>
         </button>
 
+        <button type="button" onclick="openLegacyRequisition()" title="معاينة وطباعة نموذج الشركة القديم" class="px-3 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-black shadow-sm transition">النموذج القديم / Old company form</button>
+
         <button onclick="downloadSelfHTML()" title="تنزيل نسخة من هذه الصفحة ببياناتها لتعمل بدون إنترنت" class="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
@@ -1881,6 +1883,26 @@
           button.innerHTML = originalHtml;
         }
       }
+    }
+
+    function openLegacyRequisition() {
+      const popup = window.open('', '_blank');
+      if (!popup) { showToast(currentLanguage === 'en' ? 'Allow pop-ups to open the old form.' : 'اسمح بالنوافذ المنبثقة لفتح النموذج القديم.'); return; }
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const v = id => document.getElementById(id)?.value?.trim() || '';
+      const items = getCurrentTableData().filter(x => x.code || x.desc || x.unit || x.qty || x.stock || x.remarks);
+      const pages = []; for (let i = 0; i < Math.max(items.length, 1); i += 7) pages.push(items.slice(i, i + 7));
+      const pageMarkup = pages.map((page, pageIndex) => {
+        const rows = Array.from({length: 7}, (_, i) => {
+          const item = page[i] || {};
+          const description = [item.desc, item.remarks].filter(Boolean).join(' — ');
+          return '<tr><td class="center">' + (pageIndex * 7 + i + 1) + '</td><td dir="auto">' + esc(item.code || '') + '</td><td class="description" dir="auto">' + esc(description) + '</td><td class="center" dir="auto">' + esc(item.unit || '') + '</td><td class="center" dir="auto">' + esc(item.stock || '') + '</td><td class="center" dir="auto">' + esc(item.qty || '') + '</td></tr>';
+        }).join('');
+        return '<section class="page"><div class="company"><div>Al-Manar Pipes Industry Company</div><div lang="ar" dir="rtl">شركة أنابيب المنار للصناعة</div></div><div class="title">Material Requisition Slip <span lang="ar" dir="rtl">نموذج طلب المواد</span></div><table class="meta"><colgroup><col style="width:12%"><col style="width:38%"><col style="width:12%"><col style="width:18%"><col style="width:12%"><col style="width:8%"></colgroup><tr><th>Department<br>الإدارة</th><td dir="auto">' + esc(v('reqDept')) + '</td><th>M.R.S. No</th><td dir="auto">' + esc(v('prNoInput')) + '</td><th>طلب المواد رقم</th><td></td></tr><tr><th>Section<br>القسم</th><td contenteditable="true" dir="auto"></td><th>Date<br>التاريخ</th><td dir="ltr">' + esc(v('reqDate')) + '</td><th>Page</th><td class="center">' + (pageIndex+1) + ' / ' + pages.length + '</td></tr></table><table class="items"><colgroup><col style="width:5%"><col style="width:12%"><col style="width:40%"><col style="width:10%"><col style="width:14%"><col style="width:19%"></colgroup><thead><tr><th>مسلسل<br>No</th><th>رقم الصنف<br>Part No</th><th>الوصف<br>Description</th><th>الوحدة<br>Units</th><th>الرصيد الحالي<br>Recent Stock</th><th>الكمية المطلوبة<br>Quantities</th></tr></thead><tbody>' + rows + '</tbody></table><table class="purpose"><tr><td class="purpose-main"><div class="center">Purpose Request Material or Items &nbsp; <span dir="rtl">الغرض من طلب المواد أو العناصر</span></div><div class="purpose-value" dir="auto">' + esc(v('justification')) + '</div></td><td class="sign-cell">Requested by<br><span dir="rtl">طلب المواد</span><div class="sign-value" dir="auto">' + esc(v('requestedBy')) + '</div></td></tr><tr><td></td><td class="sign-cell">Store Keeper<br><span dir="rtl">أمين المستودع</span><div class="sign-value" dir="auto">' + esc(v('storeName')) + '</div></td></tr></table><div class="footer"><div>Chief Executive Officer (CEO)<br>الرئيس التنفيذي</div><div>Department Head<br>رئيس القسم</div></div></section>';
+      }).join('');
+      popup.document.open();
+      popup.document.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Material Requisition Slip</title><style>@page{size:A4 landscape;margin:9mm}*{box-sizing:border-box}body{margin:0;color:#111;background:#eef2f5;font-family:Arial,Tahoma,sans-serif}.toolbar{padding:10px;text-align:center;background:#173c60;color:white}.toolbar button{padding:8px 18px;font-size:15px;cursor:pointer}.page{background:#fff;width:279mm;min-height:191mm;padding:8mm;margin:10px auto;page-break-after:always}.page:last-child{page-break-after:auto}.company{display:flex;justify-content:space-between;align-items:center;font-family:Georgia,serif;font-size:19px;font-weight:bold;padding:2mm 0 5mm}.title{text-align:center;font-size:17px;font-weight:bold;padding:2mm}.title span{margin-left:20px}.meta,.items,.purpose{border-collapse:collapse;table-layout:fixed;width:100%;font-size:11px}.meta td,.meta th,.items td,.items th,.purpose td{border:1px solid #222;padding:3px}.meta th{text-align:left;font-weight:normal}.meta td{height:24px}.items th{height:44px;line-height:1.4;font-weight:normal}.items td{height:26px;vertical-align:middle;overflow-wrap:anywhere;white-space:pre-wrap}.center{text-align:center}.description{text-align:left}.purpose-main{width:81%;height:62px;vertical-align:top}.purpose-value{padding:6px;white-space:pre-wrap;overflow-wrap:anywhere}.sign-cell{text-align:center;width:19%;height:31px}.sign-value{min-height:13px}.footer{display:flex;justify-content:space-between;margin-top:25mm;font-size:11px;text-align:center}.toolbar-note{font-size:12px;margin-top:5px}[contenteditable]{outline:1px dashed #8aa8c0;min-height:20px}@media print{body{background:white}.toolbar{display:none}.page{width:auto;min-height:0;padding:0;margin:0}[contenteditable]{outline:none}}</style></head><body><div class="toolbar"><button type="button" onclick="window.print()">Print / Save PDF</button><div class="toolbar-note">You may fill the Section field before printing. / يمكنك كتابة القسم قبل الطباعة</div></div>' + pageMarkup + '</body></html>');
+      popup.document.close();
     }
 
     async function saveAndPrint() {
