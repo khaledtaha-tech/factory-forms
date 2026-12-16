@@ -65,7 +65,25 @@ function selected(){return fields.filter(([k])=>$('printColumns').querySelector(
 function printTable(title,rows,lang){let cols=selected();let heads=cols.map(([,en,ar])=>`<th>${lang==='ar'?ar:en}</th>`).join('');let body=rows.map((w,i)=>`<tr>${cols.map(([k])=>{let v=k==='no'?i+1:k==='in'?times(w)[0]:k==='out'?times(w)[1]:k==='signature'?'':w[k]||'';return `<td>${esc(v)}</td>`}).join('')}</tr>`).join('')||`<tr><td colspan="${cols.length}">—</td></tr>`;return `<section class="print-section"><h2>${esc(title)}</h2><table class="print-table"><thead><tr>${heads}</tr></thead><tbody>${body}</tbody></table></section>`}
 function buildPrint(){let a=current();if(!a){msg('Distribute workers before printing.','error');return false}let lang=$('language').value,ar=lang==='ar',title=ar?'حضور وغياب وتوزيع عمال قسم PVC':'PVC Section Attendance and Workforce Allocation',shiftName=ar?(shift==='day'?'شفت الصباح':'شفت الليل'):(shift==='day'?'Morning Shift':'Night Shift'),all=[...a.supervisors.map(w=>({...w,assignment:displayAssignment(w,'Production Supervisor')})),...a.mixerSup.map(w=>({...w,assignment:displayAssignment(w,'Mixer Supervisor')})),...a.mixerWorkers.map(w=>({...w,assignment:displayAssignment(w,'Mixer Worker')})),...a.support,...(a.hdpe||[]),...a.machines.flatMap(m=>m.workers),...a.excess];$('printArea').dir=ar?'rtl':'ltr';$('printArea').innerHTML=`<header class="print-header"><div class="company">${ar?'مصنع المنار للبلاستيك':'AL MANAR PLASTIC FACTORY'}</div><div class="print-title">${title}</div><div class="print-meta"><strong>${shiftName}</strong><span>${ar?'التاريخ':'Date'}: ${esc($('date').value)}</span></div></header>${printTable(ar?'توزيع العمال':'Workforce Allocation',all,lang)}<footer class="print-foot"><span>${ar?'توقيع المشرف':'Supervisor Signature'}: ______________________</span><span>${ar?'التاريخ':'Date'}: ____________</span></footer>`;return true}
 async function importPlanning(file){try{msg('Reading '+file.name+'…');let bytes=await file.arrayBuffer(),book=XLSX.read(bytes,{type:'array'}),data=parseWorkbook(book),importDate=data.attendanceDate||$('date').value;state.workers=data.workers;state.machines=[];state.allocations??={};delete state.allocations[importDate];$('date').value=importDate;state.source=file.name+' · '+data.workers.length+' workers · Attendance Sheet / Table13 · '+importDate;save();render();msg('Imported from Attendance Sheet / Table13 for '+importDate+'. Click Distribute Workers to load its assignments.','ok')}catch(e){msg(e.message,'error')}}
-function clearAllData(){if(!confirm('Clear all imported workers and saved shift allocations from this browser?'))return;localStorage.removeItem(KEY);state={workers:[],machines:[],allocations:{},source:'No saved data. Import a Planning workbook to begin.'};$('date').value=today();save();render();msg('Saved data cleared.','ok')}
+function clearAllData(){
+  if(document.getElementById('pvcResetDialog'))return;
+  const ar=window.PVCUiLanguage?.()==='ar';
+  const t=(en,arText)=>ar?arText:en;
+  const dialog=document.createElement('div');dialog.id='pvcResetDialog';dialog.className='wa-modal';dialog.dir=ar?'rtl':'ltr';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','pvcResetTitle');
+  dialog.innerHTML='<div class="wa-import-preview"><h3 id="pvcResetTitle">'+t('Reset workforce data','مسح بيانات العمالة والبدء من جديد')+'</h3><p>'+t('This will delete imported employees, all attendance dates, saved allocations, overtime, import history and old audit entries on this browser.','سيتم مسح العمالة المستوردة وجميع سجلات الحضور والتوزيع والأوفر تايم وسجل الاستيراد والتدقيق القديم في هذا المتصفح.')+'</p><p class="status error">'+t('Export a backup first. Close any other tabs running this application. This action cannot be undone without a backup.','صدّر نسخة احتياطية أولًا وأغلق أي تبويبات أخرى لهذا التطبيق. لا يمكن التراجع دون نسخة احتياطية.')+'</p><label><input type="checkbox" id="pvcResetSettings"> '+t('Also reset system rules and remove the Other Factory Workers list.','مسح قواعد النظام المخصصة وقائمة عمال المصانع الأخرى أيضًا.')+'</label><p class="hint">'+t('If unchecked, system rules, other-factory exclusions and the selected interface language are kept. If checked, system rules return to the original defaults.','إذا تركت الاختيار فارغًا، ستبقى قواعد النظام واستثناءات المصانع الأخرى ولغة الواجهة. عند تحديده ستعود القواعد إلى إعداداتها الأصلية.')+'</p><label><input type="checkbox" id="pvcResetAcknowledge"> '+t('I confirm that I want to delete the data described above.','أؤكد أنني أريد مسح البيانات الموضحة أعلاه.')+'</label><div class="wa-modal-actions"><button type="button" class="secondary" id="pvcResetCancel">'+t('Cancel','إلغاء')+'</button><button type="button" class="danger" id="pvcResetApply" disabled>'+t('Reset data','مسح البيانات الآن')+'</button></div></div>';
+  document.body.append(dialog);
+  const find=id=>dialog.querySelector('#'+id);
+  const cancel=find('pvcResetCancel'),apply=find('pvcResetApply'),ack=find('pvcResetAcknowledge');
+  cancel.onclick=()=>dialog.remove();ack.onchange=()=>apply.disabled=!ack.checked;
+  dialog.addEventListener('keydown',ev=>{if(ev.key==='Escape')dialog.remove()});cancel.focus();
+  apply.onclick=()=>{
+    if(!ack.checked)return;
+    if(typeof window.PVCResetWorkforceData!=='function'){alert(t('Workforce module is unavailable. Data was not deleted.','وحدة إدارة العمالة غير متاحة. لم يتم مسح البيانات.'));return}
+    apply.disabled=true;
+    try{window.PVCResetWorkforceData(find('pvcResetSettings').checked);window.location.reload()}
+    catch(err){apply.disabled=false;alert(t('Reset failed: ','تعذر مسح البيانات: ')+(err.message||err))}
+  };
+}
 $('importPlanning').onclick=()=>$('planningFile').click();$('planningFile').onchange=e=>{if(e.target.files[0])importPlanning(e.target.files[0]);e.target.value=''};$('distribute').onclick=()=>distributeWorkers();$('redistribute').onclick=()=>distributeWorkers();$('clearData').onclick=clearAllData;$('printShift').onclick=()=>{if(buildPrint())window.print()};$('date').onchange=render;document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{shift=b.dataset.shift;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));render()});window.addEventListener('beforeprint',buildPrint);renderColumns();render();
 
 try{(function(){
@@ -98,6 +116,22 @@ try{(function(){
   if(!Array.isArray(data.settings.supervisorRotationIds))data.settings.supervisorRotationIds=['2340276597','2553771136'];
   let activeOtPeriod='',otSearch='';
   const persist=()=>localStorage.setItem(STORE,JSON.stringify(data));
+  // Reset both app stores together; never clear unrelated browser data.
+  window.PVCResetWorkforceData=(resetRules=false)=>{
+    const oldWorkforce=localStorage.getItem(STORE),oldAllocation=localStorage.getItem(KEY);
+    const clean={version:1,master:{},attendance:{},dailyAllocations:{},overtime:{},overtimePeriods:{},other:resetRules?{}:data.other,audit:[{at:now(),action:'Workforce data reset',detail:resetRules?'Operational data and custom rules reset':'Operational data reset; rules and other-factory exclusions retained'}],settings:resetRules?{}:data.settings,imports:[]};
+    // A fresh empty settings object uses existing built-in defaults on startup.
+    if(resetRules)clean.settings.managerIqama="2352973990";
+    try{
+      localStorage.setItem(STORE,JSON.stringify(clean));
+      localStorage.removeItem(KEY);
+    }catch(error){
+      try{if(oldWorkforce===null)localStorage.removeItem(STORE);else localStorage.setItem(STORE,oldWorkforce);if(oldAllocation===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,oldAllocation)}catch(_){}
+      throw error;
+    }
+    data=clean;state={workers:[],machines:[],allocations:{},source:'No data loaded. Import a Planning workbook to begin.'};activeOtPeriod='';otSearch='';
+  };
+
   const audit=(action,detail)=>{data.audit.unshift({at:now(),action,detail});data.audit=data.audit.slice(0,500);persist()};
   const worker=id=>data.master[id];
   const workers=()=>Object.values(data.master).filter(w=>w.active!==false&&!data.other[w.iqama]);
