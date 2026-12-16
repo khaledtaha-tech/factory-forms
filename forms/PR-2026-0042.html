@@ -626,6 +626,11 @@
       line-height: 1.2 !important;
       font-weight: 800 !important;
     }
+    .unit-control { display: flex; align-items: center; min-width: 0; }
+    .unit-control .item-unit { flex: 1; min-width: 0; }
+    .unit-control .unit-picker { flex: 0 0 25px; width: 25px; padding: 2px 0; border: 1px solid #cbd5e1; border-radius: 4px; background: #f1f5f9; color: #173b63; cursor: pointer; }
+    @media print { .unit-control { display: block; } .unit-control .unit-picker { display: none !important; } }
+
     .table-input.item-unit,
     .table-input.item-qty {
       font-size: 20px !important;
@@ -1015,6 +1020,9 @@
 
       <!-- Units Auto-Complete Datalist -->
       <datalist id="unitsList">
+        <option value="Liters"></option>
+        <option value="Pcs"></option>
+        <option value="Pack"></option>
         <option value="عدد"></option>
         <option value="حبة / Pc"></option>
         <option value="ربطة"></option>
@@ -1438,8 +1446,8 @@
       'عدد', 'حبة', 'حبه', 'قطعة', 'قطعه', 'ربطة', 'ربطه', 'كرتون', 'كرتونة', 'كرتونه', 
       'علبة', 'علبه', 'لفة', 'لفه', 'رول', 'متر', 'سم', 'طن', 'كيلو', 'كجم', 'جرام', 
       'برميل', 'دستة', 'دسته', 'طقم', 'شيكارة', 'شيكاره', 'كيس', 'باكيت', 'باكت', 'بكت',
-      'لتر', 'غالون', 'جالون', 'صندوق', 'لوح', 'أنبوبة', 'انبوبة',
-      'pcs', 'pc', 'piece', 'pieces', 'kg', 'ton', 'meter', 'm', 'roll', 'box', 'set', 'drum', 'liter', 'pack', 'packet', 'packets'
+      'لترات', 'ليترات', 'ليتر', 'لتر', 'غالون', 'جالون', 'صندوق', 'لوح', 'أنبوبة', 'انبوبة',
+      'pieces', 'piece', 'pcs', 'pc', 'kg', 'ton', 'meter', 'm', 'roll', 'box', 'set', 'drum', 'liters', 'litres', 'liter', 'litre', 'packets', 'packet', 'pack'
     ];
 
     const SMART_UNIT_TRANSLATIONS = {
@@ -1448,7 +1456,7 @@
       'علبة': 'Box', 'علبه': 'Box', 'لفة': 'Roll', 'لفه': 'Roll', 'رول': 'Roll',
       'متر': 'Meter', 'سم': 'cm', 'طن': 'Ton', 'كيلو': 'Kg', 'كجم': 'Kg', 'جرام': 'g',
       'برميل': 'Drum', 'دستة': 'Dozen', 'دسته': 'Dozen', 'طقم': 'Set', 'شيكارة': 'Bag',
-      'شيكاره': 'Bag', 'كيس': 'Bag', 'باكيت': 'Pack', 'باكت': 'Pack', 'بكت': 'Bucket', 'لتر': 'Liter',
+      'شيكاره': 'Bag', 'كيس': 'Bag', 'باكيت': 'Pack', 'باكت': 'Pack', 'بكت': 'Bucket', 'لتر': 'Liter', 'لترات': 'Liter', 'ليتر': 'Liter', 'ليترات': 'Liter',
       'غالون': 'Gallon', 'جالون': 'Gallon', 'صندوق': 'Box', 'لوح': 'Sheet', 'أنبوبة': 'Tube', 'انبوبة': 'Tube'
     };
     const SMART_ARABIC_GLOSSARY = {
@@ -1537,6 +1545,11 @@
       };
     }
 
+    function normalizeRequisitionUnit(unit) {
+      const value = String(unit || '').trim();
+      return /^(?:liters?|litres?|لتر|لترات|ليتر|ليترات)$/i.test(value) ? 'Liters' : value;
+    }
+
     function parseItemLine(rawLine) {
       let line = normalizeArabicNumerals(rawLine.trim());
       if (!line) return null;
@@ -1549,7 +1562,7 @@
           return {
             code: cols.length > 4 ? cols[offset] : '',
             desc: cols.length > 4 ? cols[offset + 1] : cols[0],
-            unit: cols.length > 4 ? cols[offset + 2] : (cols[2] || 'عدد'),
+            unit: normalizeRequisitionUnit(cols.length > 4 ? cols[offset + 2] : (cols[2] || 'عدد')),
             qty: cols.length > 4 ? cols[offset + 3] : (cols[1] || '1'),
             stock: cols.length > 5 ? cols[offset + 4] : '',
             remarks: cols.length > 6 ? cols[offset + 5] : ''
@@ -1617,7 +1630,7 @@
       return {
         code: code || '',
         desc: desc || line,
-        unit: unit || 'عدد',
+        unit: normalizeRequisitionUnit(unit || 'عدد'),
         qty: qty || '1',
         stock: '',
         remarks: remarks || ''
@@ -1696,8 +1709,26 @@
           <textarea rows="1" class="table-input font-bold text-slate-950 item-desc">${data.desc || ''}</textarea>
         </td>
         <td>
-          <input type="text" list="unitsList" class="table-input text-center font-bold text-slate-900 item-unit" 
-                 value="${data.unit || ''}">
+          <div class="unit-control">
+            <input type="text" list="unitsList" class="table-input text-center font-bold text-slate-900 item-unit"
+                   value="${data.unit || ''}" aria-label="Unit / الوحدة">
+            <select class="unit-picker no-print" aria-label="Choose unit / اختر الوحدة" title="اختر الوحدة / Choose unit">
+              <option value="">▾</option>
+              <option value="Pcs">Pcs — قطعة</option>
+              <option value="Pack">Pack — باكت</option>
+              <option value="Liters">Liters — لتر</option>
+              <option value="Kg">Kg — كجم</option>
+              <option value="Ton">Ton — طن</option>
+              <option value="Meter">Meter — متر</option>
+              <option value="Roll">Roll — لفة</option>
+              <option value="Box">Box — صندوق</option>
+              <option value="Set">Set — طقم</option>
+              <option value="Drum">Drum — برميل</option>
+              <option value="Bag">Bag — كيس</option>
+              <option value="Gallon">Gallon — جالون</option>
+              <option value="Sheet">Sheet — لوح</option>
+            </select>
+          </div>
         </td>
         <td>
           <input type="text" class="table-input font-mono font-black text-center text-blue-900 item-qty" 
@@ -1715,6 +1746,14 @@
           <button onclick="deleteThisRow(this)" title="${currentLanguage === 'en' ? 'Delete this row' : 'حذف هذا الصف'}" class="text-slate-300 hover:text-rose-600 font-black text-base px-1 transition">&times;</button>
         </td>
       `;
+      const unitField = tr.querySelector('.item-unit');
+      tr.querySelector('.unit-picker').addEventListener('change', event => {
+        if (!event.target.value) return;
+        unitField.value = event.target.value;
+        unitField.dispatchEvent(new Event('input', { bubbles: true }));
+        saveTableToStorage();
+        event.target.value = '';
+      });
       const descriptionField = tr.querySelector('.item-desc');
       descriptionField.addEventListener('input', () => autoResizeItemDescription(descriptionField));
       requestAnimationFrame(() => autoResizeItemDescription(descriptionField));
