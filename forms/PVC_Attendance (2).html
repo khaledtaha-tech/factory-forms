@@ -258,6 +258,58 @@ try{(function(){
     const unknown=(!base&&!abroad)||(base>today)||(w.firstEntry&&dep&&(!returned));
     return {base,dep,abroad,confirmed:!!departed,abroadSince:departed?.actualDeparture||(inferred?dep:''),expected:departed?.agreedEnd||'',unknown:!!unknown,due:base&&base<=today?vpMonths(base,24):'',firstEntry:!!w.firstEntry&&!returned};
   }
+  // Read-only summary: actual completed leave, with an employee-profile fallback.
+  function vpLastLeave(w,records=vpList(),today=vpDate()){
+    const own=records.filter(r=>r.iqama===w.iqama);
+    const returned=own.filter(r=>r.status==='Returned'&&vpValid(r.actualDeparture)&&vpValid(r.actualReturn)&&r.actualDeparture<=r.actualReturn&&r.actualReturn<=today).sort((a,b)=>b.actualReturn.localeCompare(a.actualReturn)||b.actualDeparture.localeCompare(a.actualDeparture))[0];
+    const profileReturn=!w.firstEntry&&vpValid(w.lastReturn)&&w.lastReturn<=today?w.lastReturn:'';
+    const profileDeparture=vpValid(w.lastDeparture)&&w.lastDeparture<=today?w.lastDeparture:'';
+    const r=returned&&(!profileReturn||returned.actualReturn>=profileReturn)?returned:null;
+    const end=r?.actualReturn||profileReturn;
+    const start=r?.actualDeparture||(!r&&end&&profileDeparture&&profileDeparture<=end?profileDeparture:'');
+    const imported=r&&String(r.id||'').startsWith('import-return-');
+    const active=own.filter(x=>x.status==='Departed'&&vpValid(x.actualDeparture)&&x.actualDeparture<=today&&(!end||x.actualDeparture>=end)).sort((a,b)=>b.actualDeparture.localeCompare(a.actualDeparture))[0];
+    const inferred=!w.firstEntry&&profileDeparture&&(!end||profileDeparture>end)?profileDeparture:'';
+    const abroadSince=active?.actualDeparture||inferred;
+    return {start,end,days:start&&end?vpDays(start,end):null,
+      type:r&&!imported?r.type:'',
+      payer:r?r.payer||'':end&&start?w.travelType||'':'',
+      notes:r?.notes||'',agreedStart:r?.agreedStart||'',agreedEnd:r?.agreedEnd||'',
+      source:r?(imported?'import-confirmed':'request'):end?'profile':'',
+      firstEntry:!end&&w.firstEntry&&vpValid(w.lastReturn)&&w.lastReturn<=today?w.lastReturn:'',
+      abroadSince,active:!!active,expected:active?.agreedEnd||''};
+  }
+  function vpUpdateLastLeave(){
+    const el=q('#vpLastLeave'),w=worker(q('#vpWorker')?.value),L=vpT;
+    if(!el)return;
+    if(!w){el.hidden=true;el.innerHTML='';return}
+    const h=vpLastLeave(w),unknown=L('Not recorded','غير مسجل');
+    const dt=v=>vpValid(v)?v:unknown;
+    const metric=(label,val,date=false)=>'<div><div class="hint">'+e(label)+'</div><b '+(date?'dir="ltr"':'')+' style="font-size:14px;color:var(--ink)">'+e(val)+'</b></div>';
+    const days=h.days===null?unknown:h.days+' '+L('days','يوم');
+    const type=h.type==='Ordinary'?L('Ordinary','عادية'):h.type==='Emergency'?L('Emergency','طارئة'):unknown;
+    const payer=h.payer==='Company'?L('Company','الشركة'):h.payer==='his own'?L('Employee','العامل'):h.payer||unknown;
+    const abroad=h.abroadSince?'<p class="status error" style="margin:8px 0 0">'+e(L(h.active?'Currently abroad since ':'Possibly abroad since ',h.active?'خارج السعودية منذ ':'يُحتمل أنه خارج السعودية منذ ')+h.abroadSince)+(vpValid(h.expected)?' · '+e(L('Expected return: ','العودة المتوقعة: ')+h.expected):'')+'</p>':'';
+    let details='';
+    if(h.end){
+      const source=h.source==='request'?L('Confirmed vacation request','طلب إجازة مؤكد'):h.source==='import-confirmed'?L('Imported trip with confirmed return','سفر مستورد مع عودة مؤكدة'):L('Employee record / Excel','بيانات العامل / Excel');
+      details='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px 18px;margin-top:8px">'+
+        metric(L('Actual departure','المغادرة الفعلية'),dt(h.start),true)+
+        metric(L('Actual return','العودة الفعلية'),dt(h.end),true)+
+        metric(L('Actual duration','مدة الإجازة الفعلية'),days)+
+        metric(L('Leave type','نوع الإجازة'),type)+
+        metric(L('Ticket payer','التذاكر على حساب'),payer)+
+        (!h.abroadSince?metric(L('Days since last return','الأيام منذ آخر عودة'),vpDays(h.end,vpDate())+' '+L('days','يوم')):'')+
+        '</div><p class="hint" style="margin:8px 0 0">'+e(L('Source: ','المصدر: ')+source)+'</p>'+
+        (vpValid(h.agreedStart)&&vpValid(h.agreedEnd)&&h.agreedEnd>=h.agreedStart?'<p style="margin:6px 0 0">'+e(L('Agreed period: ','الفترة المتفق عليها: ')+h.agreedStart+' / '+h.agreedEnd+' · '+vpDays(h.agreedStart,h.agreedEnd)+' '+L('days','يوم'))+'</p>':'')+
+        (h.notes&&h.source==='request'?'<p style="margin:6px 0 0"><b>'+L('Previous leave notes: ','ملاحظات الإجازة السابقة: ')+'</b>'+e(h.notes)+'</p>':'')+
+        (!h.start?'<p class="hint" style="margin:6px 0 0">'+L('Departure is missing or belongs to a later trip; actual duration cannot be calculated.','المغادرة غير مسجلة أو تخص سفرًا لاحقًا؛ لا يمكن حساب المدة الفعلية.')+'</p>':'');
+    }else{
+      details='<p style="margin:8px 0 0">'+e(h.firstEntry?L('First entry: ','الدخول الأول: ')+h.firstEntry+' · '+L('No completed vacation recorded.','لا توجد إجازة مكتملة مسجلة.'):L('No completed vacation history with a recorded return.','لا توجد بيانات إجازة مكتملة بتاريخ عودة مسجل.'))+'</p>';
+    }
+    el.hidden=false;
+    el.innerHTML='<b>'+L('Last completed vacation','آخر إجازة مكتملة')+'</b>'+details+abroad;
+  }
   function vpIntervals(people,records,excludeId,today){
     const by=new Map(people.map(w=>[w.iqama,w])),out=[];
     for(const w of people){
@@ -360,13 +412,13 @@ try{(function(){
     '<details class="wa-zone-legend"><summary>'+L('Planning limits','حدود التخطيط')+'</summary><form id="vpRules" class="wa-filters">'+vpInput('vpExternal',L('External max days (0 = no limit)','أقصى أيام الخارجي (0 = بلا حد)'),'number',rules.externalMax)+vpInput('vpManar',L('Manar max days (0 = no limit)','أقصى أيام المنار (0 = بلا حد)'),'number',rules.manarMax)+vpInput('vpPipe',L('Max abroad — Pipe (0 = unset)','أقصى المسافرين — الأنابيب (0 = غير محدد)'),'number',rules.pipeMax)+vpInput('vpMixer',L('Max abroad — Mixer (0 = unset)','أقصى المسافرين — الخلط (0 = غير محدد)'),'number',rules.mixerMax)+vpInput('vpPlant',L('Max abroad — plant (0 = unset)','أقصى المسافرين — المصنع (0 = غير محدد)'),'number',rules.plantMax)+'<button type="submit">'+L('Save limits','حفظ الحدود')+'</button></form><p class="hint">'+L('Two-year travel planning is based on last return / first arrival, not a legal leave balance. External 150 days is a provisional review limit; five calendar months or more cannot be agreed. Unset headcount limits do not block requests.','موعد السفر العادي بعد سنتين من آخر عودة / الدخول الأول، وليس رصيد الإجازة النظامي. حد 150 يومًا للخارجي مبدئي للمراجعة؛ لا يمكن اعتماد خمسة أشهر ميلادية أو أكثر. الحدود العددية غير المحددة لا تمنع الطلبات.')+'</p></details>'+
     '<section class="wa-zone-legend">'+heading('Currently abroad','الموجودون خارج السعودية')+table([L('Employee','العامل'),L('Iqama','الإقامة'),L('Department','القسم'),L('Sponsorship','الكفالة'),L('Departure','المغادرة'),L('Expected return','العودة المتوقعة'),L('Source','المصدر'),L('Action','إجراء')],abroadRows)+'</section>'+
     '<section class="wa-zone-legend" id="vpRequestPanel">'+heading('Vacation request','طلب إجازة')+'<div class="wa-filters"><button type="button" id="vpNew" class="secondary">'+L('New request','طلب جديد')+'</button><span class="hint">'+e(selected?vpLabel(selected.status):L('New draft','طلب مبدئي جديد'))+'</span></div>'+
-    '<form id="vpForm"><fieldset '+(locked?'disabled':'')+' style="border:0;padding:0;margin:0"><div class="wa-filters"><label>'+L('Employee','العامل')+'<select id="vpWorker" required '+(selected?'disabled':'')+'><option value="">'+L('Choose employee','اختر العامل')+'</option>'+options+'</select></label><label>'+L('Leave type','نوع الإجازة')+'<select id="vpType">'+opts([['Ordinary','Ordinary','عادية'],['Emergency','Emergency','طارئة']],selected?.type||'Ordinary')+'</select></label><label>'+L('Ticket payer','التذاكر على حساب')+'<select id="vpPayer">'+opts([['','Not specified','غير محدد'],['Company','Company','الشركة'],['his own','Employee','العامل']],selected?.payer||'')+'</select></label>'+vpInput('vpStart',L('Requested departure','المغادرة المطلوبة'),'date',selected?.proposedStart||today)+vpInput('vpEnd',L('Requested return','العودة المطلوبة'),'date',selected?.proposedEnd||'')+'</div><div class="wa-filters">'+vpInput('vpAgreeStart',L('Agreed departure','المغادرة المتفق عليها'),'date',selected?.agreedStart||'')+vpInput('vpAgreeEnd',L('Agreed return','العودة المتفق عليها'),'date',selected?.agreedEnd||'')+'<label style="flex:1">'+L('Notes / exception justification','ملاحظات / مبرر الاستثناء')+'<input id="vpNotes" value="'+e(selected?.notes||'')+'"></label></div><div class="wa-filters"><button type="button" id="vpReview">'+L('Review request','تحليل الطلب')+'</button><button type="button" id="vpUseSuggested" class="secondary" disabled>'+L('Use suggested dates','استخدام الموعد المقترح')+'</button><button type="button" id="vpSave" class="secondary">'+L('Save draft','حفظ الطلب المبدئي')+'</button><button type="button" id="vpAgree" class="green">'+L('Confirm agreed dates','اعتماد الموعد المتفق عليه')+'</button></div></fieldset></form><div id="vpResult" aria-live="polite"></div>'+
+    '<form id="vpForm"><fieldset '+(locked?'disabled':'')+' style="border:0;padding:0;margin:0"><div class="wa-filters"><label>'+L('Employee','العامل')+'<select id="vpWorker" required '+(selected?'disabled':'')+'><option value="">'+L('Choose employee','اختر العامل')+'</option>'+options+'</select></label><label>'+L('Leave type','نوع الإجازة')+'<select id="vpType">'+opts([['Ordinary','Ordinary','عادية'],['Emergency','Emergency','طارئة']],selected?.type||'Ordinary')+'</select></label><label>'+L('Ticket payer','التذاكر على حساب')+'<select id="vpPayer">'+opts([['','Not specified','غير محدد'],['Company','Company','الشركة'],['his own','Employee','العامل']],selected?.payer||'')+'</select></label>'+vpInput('vpStart',L('Requested departure','المغادرة المطلوبة'),'date',selected?.proposedStart||today)+vpInput('vpEnd',L('Requested return','العودة المطلوبة'),'date',selected?.proposedEnd||'')+'</div><div id="vpLastLeave" class="wa-callout" aria-live="polite" style="margin:10px 0 14px;border-left:0;border-inline-start:4px solid #2e69a4" hidden></div><div class="wa-filters">'+vpInput('vpAgreeStart',L('Agreed departure','المغادرة المتفق عليها'),'date',selected?.agreedStart||'')+vpInput('vpAgreeEnd',L('Agreed return','العودة المتفق عليها'),'date',selected?.agreedEnd||'')+'<label style="flex:1">'+L('Notes / exception justification','ملاحظات / مبرر الاستثناء')+'<input id="vpNotes" value="'+e(selected?.notes||'')+'"></label></div><div class="wa-filters"><button type="button" id="vpReview">'+L('Review request','تحليل الطلب')+'</button><button type="button" id="vpUseSuggested" class="secondary" disabled>'+L('Use suggested dates','استخدام الموعد المقترح')+'</button><button type="button" id="vpSave" class="secondary">'+L('Save draft','حفظ الطلب المبدئي')+'</button><button type="button" id="vpAgree" class="green">'+L('Confirm agreed dates','اعتماد الموعد المتفق عليه')+'</button></div></fieldset></form><div id="vpResult" aria-live="polite"></div>'+
     (selected&&['Agreed','Sent','Departed','Returned'].includes(selected.status)?'<div class="wa-filters"><button type="button" id="vpHR" class="secondary">'+L('Prepare HR request','تجهيز طلب شؤون الموظفين')+'</button>'+(['Agreed','Sent'].includes(selected.status)?'<button type="button" id="vpMarkSent" '+(selected.status==='Sent'?'disabled':'')+'>'+L('Mark sent to HR','تسجيل أنه أُرسل لشؤون الموظفين')+'</button>'+vpInput('vpActualDeparture',L('Actual departure','المغادرة الفعلية'),'date',selected.actualDeparture||'')+'<button type="button" id="vpDepart">'+L('Confirm departure','تأكيد المغادرة')+'</button>':'')+(selected.status==='Departed'?vpInput('vpActualReturn',L('Actual return','العودة الفعلية'),'date',today)+'<button type="button" id="vpReturn" class="green">'+L('Confirm return','تأكيد العودة')+'</button>':'')+'</div><div id="vpHRBox"></div>':'')+
     (selected&&['Draft','Agreed','Sent'].includes(selected.status)?'<button type="button" id="vpCancel" class="danger">'+L('Cancel request','إلغاء الطلب')+'</button>':'')+'</section>'+
     '<section class="wa-zone-legend">'+heading('Request register','سجل طلبات الإجازات')+'<label>'+L('Status','الحالة')+'<select id="vpFilter">'+opts([['All','All','الكل'],...Object.entries(vpStatus).map(([k,v])=>[k,...v])],vpFilter)+'</select></label>'+table([L('Employee','العامل'),L('Type','النوع'),L('Requested dates','الموعد المطلوب'),L('Agreed dates','الموعد المتفق عليه'),L('Actual dates','الموعد الفعلي'),L('Status','الحالة'),L('Action','إجراء')],rows)+'</section>'+
     '<details class="wa-zone-legend"><summary>'+L('Travel priority — earliest due date first','أولوية السفر — الأقدم استحقاقًا أولًا')+'</summary>'+table([L('No.','م'),L('Employee','العامل'),L('Department','القسم'),L('Sponsorship','الكفالة'),L('Last return / entry','آخر عودة / دخول'),L('Planning due date','موعد الاستحقاق التخطيطي'),L('Days in Saudi Arabia','أيام البقاء بالسعودية'),L('Status','الحالة'),L('Action','إجراء')],priority)+'</details>';
   }
-  window.addEventListener('pvc-ui-language-changed',()=>{if(!q('[data-wa-tab="vacation"]')?.classList.contains('active'))return;const ids=['vpWorker','vpType','vpPayer','vpStart','vpEnd','vpAgreeStart','vpAgreeEnd','vpNotes','vpActualDeparture','vpActualReturn','vpExternal','vpManar','vpPipe','vpMixer','vpPlant'];const values=Object.fromEntries(ids.filter(id=>q('#'+id)).map(id=>[id,q('#'+id).value]));const reviewed=!!q('#vpResult')?.textContent,hr=!!q('#vpHRText');const opened=[...qa('#waBody details')].map(el=>el.open);render('vacation');for(const [id,v] of Object.entries(values))if(q('#'+id))q('#'+id).value=v;qa('#waBody details').forEach((el,i)=>el.open=!!opened[i]);q('#vpPayer').disabled=q('#vpType').value==='Emergency';if(reviewed&&!q('#vpReview').disabled)q('#vpReview').click();if(hr)q('#vpHR')?.click()});
+  window.addEventListener('pvc-ui-language-changed',()=>{if(!q('[data-wa-tab="vacation"]')?.classList.contains('active'))return;const ids=['vpWorker','vpType','vpPayer','vpStart','vpEnd','vpAgreeStart','vpAgreeEnd','vpNotes','vpActualDeparture','vpActualReturn','vpExternal','vpManar','vpPipe','vpMixer','vpPlant'];const values=Object.fromEntries(ids.filter(id=>q('#'+id)).map(id=>[id,q('#'+id).value]));const reviewed=!!q('#vpResult')?.textContent,hr=!!q('#vpHRText');const opened=[...qa('#waBody details')].map(el=>el.open);render('vacation');for(const [id,v] of Object.entries(values))if(q('#'+id))q('#'+id).value=v;qa('#waBody details').forEach((el,i)=>el.open=!!opened[i]);q('#vpPayer').disabled=q('#vpType').value==='Emergency';vpUpdateLastLeave();if(reviewed&&!q('#vpReview').disabled)q('#vpReview').click();if(hr)q('#vpHR')?.click()});
   function bindVacation(){
     const L=vpT,people=workers(),today=vpDate(),value=id=>q('#'+id)?.value||'',get=()=>vpStore()[vpEditing],fail=(en,ar)=>show(L(en,ar),'error');
     const on=(id,fn)=>{const el=q('#'+id);if(el)el.onclick=fn};
@@ -388,10 +440,12 @@ try{(function(){
     q('#vpFilter').onchange=()=>{vpFilter=value('vpFilter');render('vacation')};
     on('vpNew',()=>{vpEditing='';render('vacation');scroll()});
     qa('.vpOpen').forEach(b=>b.onclick=()=>{vpEditing=b.dataset.id;render('vacation');scroll()});
-    qa('.vpNewFor').forEach(b=>b.onclick=()=>{vpEditing='';render('vacation');q('#vpWorker').value=b.dataset.id;scroll()});
+    qa('.vpNewFor').forEach(b=>b.onclick=()=>{vpEditing='';render('vacation');q('#vpWorker').value=b.dataset.id;vpUpdateLastLeave();scroll()});
     q('#vpType').onchange=()=>{if(value('vpType')==='Emergency')q('#vpPayer').value='his own';q('#vpPayer').disabled=value('vpType')==='Emergency';};
     if(value('vpType')==='Emergency'){q('#vpPayer').value='his own';q('#vpPayer').disabled=true}
     for(const id of ['vpWorker','vpType','vpPayer','vpStart','vpEnd','vpAgreeStart','vpAgreeEnd'])q('#'+id)?.addEventListener('change',()=>{suggestion='';q('#vpUseSuggested').disabled=true;q('#vpResult').innerHTML=''});
+    q('#vpWorker')?.addEventListener('change',vpUpdateLastLeave);
+    vpUpdateLastLeave();
     on('vpReview',()=>review(!!value('vpAgreeStart')||!!value('vpAgreeEnd')));
     on('vpUseSuggested',()=>{if(!suggestion)return;const {r}=draft(!!value('vpAgreeStart')||!!value('vpAgreeEnd'));const days=vpDays(r.start,r.end);if(days>0){q('#vpAgreeStart').value=suggestion;q('#vpAgreeEnd').value=vpAdd(suggestion,days);review(true)}});
     function saveRequest(agree){
