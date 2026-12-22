@@ -14,6 +14,12 @@
     body { background: #f1f5f9; }
     .table-scroll::-webkit-scrollbar { height: 8px; }
     .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .request-items-table { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 13px; }
+    .request-items-table th, .request-items-table td { padding: 8px 12px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
+    .request-items-table th { background: #f8fafc; color: #475569; font-size: 11px; font-weight: 800; }
+    .request-items-table td { border-top: 1px solid #e2e8f0; }
+    .request-items-table .item-number { text-align: center; font-variant-numeric: tabular-nums; }
+    .request-items-table td.item-description, .request-items-table td.item-remarks { white-space: pre-wrap; }
     @media print { .no-print { display: none !important; } }
   </style>
 </head>
@@ -98,6 +104,39 @@
       searchTimer = setTimeout(loadRequests, 260);
     }
 
+    // Render the saved item snapshot under its parent request, without requiring
+    // the operator to open each request separately.
+    function renderRegisterItems(row) {
+      const items = Array.isArray(row.items) ? row.items : [];
+      if (!items.length) {
+        const message = Number(row.item_count || 0) > 0
+          ? 'تفاصيل البنود غير متاحة حاليًا — افتح الطلب لعرضها.'
+          : 'لا توجد بنود مسجلة.';
+        return `<tr class="bg-slate-50"><td colspan="8" class="px-5 py-3 text-xs text-slate-500">${message}</td></tr>`;
+      }
+      const cell = value => escapeHtml(value == null || String(value).trim() === '' ? '—' : value);
+      return `
+          <tr class="bg-slate-50">
+            <td colspan="8" class="px-5 py-3">
+              <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <table class="request-items-table" aria-label="بنود طلب الشراء">
+                  <colgroup><col style="width:4%"><col style="width:13%"><col style="width:43%"><col style="width:10%"><col style="width:10%"><col style="width:20%"></colgroup>
+                  <thead><tr><th class="item-number">م</th><th>كود الصنف</th><th>وصف الصنف</th><th class="item-number">الكمية</th><th class="item-number">الوحدة</th><th>ملاحظات</th></tr></thead>
+                  <tbody>${items.map((item, index) => `
+                    <tr>
+                      <td class="item-number text-slate-500">${index + 1}</td>
+                      <td><bdi>${cell(item.code)}</bdi></td>
+                      <td class="item-description font-bold text-slate-800" dir="auto">${cell(item.desc)}</td>
+                      <td class="item-number font-black text-blue-900"><bdi>${cell(item.qty)}</bdi></td>
+                      <td class="item-number font-bold"><bdi>${cell(item.unit)}</bdi></td>
+                      <td class="item-remarks text-slate-600" dir="auto">${cell(item.remarks)}</td>
+                    </tr>`).join('')}</tbody>
+                </table>
+              </div>
+            </td>
+          </tr>`;
+    }
+
     async function loadRequests() {
       const body = document.getElementById('requestsBody');
       const empty = document.getElementById('emptyState');
@@ -107,7 +146,7 @@
       body.innerHTML = '<tr><td colspan="8" class="px-5 py-10 text-center text-slate-400">جاري تحميل طلبات الشراء...</td></tr>';
       empty.classList.add('hidden'); error.classList.add('hidden');
       try {
-        const response = await fetch(`api.php?action=list_purchase_requests&limit=500&search=${encodeURIComponent(search)}`);
+        const response = await fetch(`api.php?action=list_purchase_requests&include_items=1&limit=500&search=${encodeURIComponent(search)}`);
         const result = await response.json();
         if (!response.ok || result.status !== 'success') throw new Error(result.message || 'تعذر تحميل السجل');
         const records = result.records || [];
@@ -122,8 +161,8 @@
             <td class="px-5 py-3.5 text-center"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-black ${priorityClasses[row.priority] || priorityClasses.normal}">${priorityNames[row.priority] || 'عادي'}</span></td>
             <td class="px-5 py-3.5 text-center font-black text-slate-700">${Number(row.item_count || 0)}</td>
             <td class="px-5 py-3.5 font-mono text-[11px] text-slate-500">${formatDate(String(row.updated_at || '').slice(0, 10))}</td>
-            <td class="px-5 py-3.5 text-center"><button onclick="openRequest('${encodeURIComponent(row.pr_number)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">فتح / طباعة</button></td>
-          </tr>`).join('');
+            <td class="px-5 py-3.5 text-center"><button data-pr-number="${escapeHtml(encodeURIComponent(row.pr_number))}" onclick="openRequest(this.dataset.prNumber)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">فتح / طباعة</button></td>
+          </tr>${renderRegisterItems(row)}`).join('');
       } catch (err) {
         body.innerHTML = '';
         error.textContent = `تعذر الاتصال بقاعدة البيانات: ${err.message}`;

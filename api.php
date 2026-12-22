@@ -288,9 +288,22 @@ try {
                 $like = '%' . $search . '%';
                 $args = [$like, $like, $like];
             }
-            $stmt = $pdo->prepare('SELECT id, pr_number, request_date, needed_date, department, requested_by, priority, item_count, created_at, updated_at FROM purchase_requests ' . $where . ' ORDER BY request_date DESC, id DESC LIMIT ' . $limit);
+            $includeItems = ($params['include_items'] ?? '') === '1';
+            $columns = 'id, pr_number, request_date, needed_date, department, requested_by, priority, item_count, created_at, updated_at';
+            if ($includeItems) {
+                $columns .= ', form_data';
+            }
+            $stmt = $pdo->prepare('SELECT ' . $columns . ' FROM purchase_requests ' . $where . ' ORDER BY request_date DESC, id DESC LIMIT ' . $limit);
             $stmt->execute($args);
             $records = $stmt->fetchAll();
+            if ($includeItems) {
+                foreach ($records as $index => $record) {
+                    $formData = json_decode((string)($record['form_data'] ?? ''), true);
+                    $items = $formData['items'] ?? null;
+                    $records[$index]['items'] = is_array($items) ? array_values(array_filter($items, 'is_array')) : [];
+                    unset($records[$index]['form_data']);
+                }
+            }
             sendJsonResponse(['status' => 'success', 'total' => count($records), 'records' => $records]);
             break;
 
